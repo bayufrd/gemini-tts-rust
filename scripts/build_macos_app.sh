@@ -22,6 +22,10 @@ mkdir -p "$MACOS" "$RESOURCES"
 cp "$BIN_SRC" "$MACOS/gemini-tts-rs"
 chmod +x "$MACOS/gemini-tts-rs"
 
+if [[ -f "$ROOT/assets/AppIcon.icns" ]]; then
+  cp "$ROOT/assets/AppIcon.icns" "$RESOURCES/AppIcon.icns"
+fi
+
 cat > "$CONTENTS/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -41,6 +45,8 @@ cat > "$CONTENTS/Info.plist" <<'EOF'
   <string>APPL</string>
   <key>CFBundleExecutable</key>
   <string>gemini-tts-rs</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSArchitecturePriority</key>
