@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>gemini-tts-rs — Warm Light UI</title>
+<style>
+  :root {
+    --bg: #f6f4ef;          /* warm paper ground */
+    --surface: #fdfcfa;     /* elevated sheet */
+    --surface-2: #efece5;   /* subtle warm step */
+    --border: #e1ddd3;
+    --border-strong: #cfc9bc;
+    --ink: #1f1e1b;         /* warm charcoal */
+    --ink-2: #3d3a34;
+    --muted: #6e695f;
+    --accent: #2c5e5b;      /* calm deep slate-teal (no terracotta/violet) */
+    --positive: #2d7a4f;
+    --radius: 8px;
+    --radius-sm: 6px;
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--ink);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, select, input, textarea {
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  button { cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* Simple flat 2-column shell + topbar + player */
+  .app {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 296px;
+    grid-template-rows: 52px 1fr 68px;
+    grid-template-areas:
+      "topbar topbar"
+      "main side"
+      "player player";
+  }
+
+  /* Topbar */
+  .topbar {
+    grid-area: topbar;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-mark {
+    width: 20px;
+    height: 20px;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .brand h1 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Controls */
+  .ico {
+    width: 15px;
+    height: 15px;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+  .btn {
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { background: var(--surface-2); border-color: var(--border-strong); color: var(--ink); }
+  .btn-plain {
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+  }
+  .btn-plain:hover { background: var(--surface-2); color: var(--ink); border-color: transparent; }
+  .btn-primary {
+    height: 38px;
+    width: 100%;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: var(--ink);
+    color: #fdfcfa;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .btn-primary:hover { background: #33312c; }
+
+  .seg {
+    display: inline-flex;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+  }
+  .seg button {
+    height: 26px;
+    padding: 0 11px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .seg button.active {
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  /* Main script area */
+  .main {
+    grid-area: main;
+    padding: 24px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .main-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .main-title {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .field-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .field-label strong {
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+
+  textarea, input[type="text"], input[type="number"], select {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 9px 11px;
+    outline: none;
+  }
+  textarea:focus, input:focus, select:focus {
+    border-color: var(--accent);
+  }
+  .style-input {
+    min-height: 48px;
+    resize: vertical;
+  }
+  .script-editor {
+    flex: 1;
+    min-height: 280px;
+    resize: none;
+    font-size: 15px;
+    line-height: 1.7;
+    padding: 16px;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .tag-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-right: 4px;
+  }
+  .tag-btn {
+    height: 26px;
+    padding: 0 9px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-2);
+  }
+  .tag-btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+
+  /* Multi-speaker dialogue */
+  .dialogue {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .turn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .turn-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .turn-top select { width: auto; height: 28px; padding: 0 8px; font-size: 12px; background: var(--bg); }
+  .turn textarea { min-height: 58px; background: var(--bg); }
+
+  /* Right compact settings panel */
+  .side {
+    grid-area: side;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .side-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .row-inline {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .icon-btn:hover { color: var(--ink); border-color: var(--border-strong); }
+
+  details.more {
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+  }
+  details.more summary {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  details.more summary:hover { color: var(--ink); }
+  details.more[open] summary { margin-bottom: 14px; color: var(--ink-2); }
+  .more-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+  .side-foot {
+    border-top: 1px solid var(--border);
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .status {
+    font-size: 11.5px;
+    color: var(--muted);
+    text-align: center;
+  }
+  .dot-ok {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--positive);
+    display: inline-block;
+    margin-right: 6px;
+  }
+
+  /* Bottom Player Bar */
+  .player {
+    grid-area: player;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 0 24px;
+    display: grid;
+    grid-template-columns: 220px 1fr 200px;
+    align-items: center;
+    gap: 18px;
+  }
+  .np-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .np-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .transport {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .play-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: var(--ink);
+    color: #fdfcfa;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .play-btn:hover { background: #33312c; }
+  .time {
+    font-size: 11.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    width: 36px;
+    flex-shrink: 0;
+  }
+  .waveform { flex: 1; height: 28px; min-width: 0; }
+  .player-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .player-right select {
+    width: 68px;
+    height: 32px;
+    padding: 0 6px;
+    font-size: 12px;
+    background: var(--bg);
+  }
+
+  /* Drawer / Modal */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(31, 30, 27, 0.3);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+  }
+  .backdrop.open { display: flex; }
+  .dialog {
+    width: 420px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .dialog-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .dialog-head h2 { font-size: 15px; font-weight: 600; }
+  .history-row {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12.5px;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24" style="width:18px;height:18px;">
+            <path d="M4 12v0M8 8v8M12 4v16M16 9v6M20 12v0"/>
+          </svg>
+        </span>
+        <h1>gemini-tts-rs</h1>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-plain" type="button" id="historyBtn">Riwayat (3)</button>
+        <button class="btn" type="button" id="openFileBtn">Buka .md / .txt</button>
+        <button class="btn" type="button" id="settingsBtn">
+          <span class="dot-ok"></span>API Key
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Script Area -->
+    <main class="main">
+      <div class="main-head">
+        <div class="main-title">Naskah suara</div>
+        <div class="seg" role="group" aria-label="Mode speaker">
+          <button class="active" id="singleBtn" type="button">Single</button>
+          <button id="multiBtn" type="button">Multi-speaker</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">
+          <strong>Gaya bicara</strong>
+          <span>Tidak dibaca literal</span>
+        </div>
+        <textarea class="style-input" placeholder="Contoh: Narator dokumenter hangat, tempo tenang, bahasa Indonesia jelas.">Narator dokumenter hangat, tempo tenang, artikulasi jelas bahasa Indonesia.</textarea>
+      </div>
+
+      <div class="tags">
+        <span class="tag-label">Tag vokal:</span>
+        <button class="tag-btn" type="button" data-tag="<short pause>">&lt;short pause&gt;</button>
+        <button class="tag-btn" type="button" data-tag="<long pause>">&lt;long pause&gt;</button>
+        <button class="tag-btn" type="button" data-tag="<breath>">&lt;breath&gt;</button>
+        <button class="tag-btn" type="button" data-tag="<laugh>">&lt;laugh&gt;</button>
+        <button class="tag-btn" type="button" data-tag="<chuckle>">&lt;chuckle&gt;</button>
+        <button class="tag-btn" type="button" data-tag="<sigh>">&lt;sigh&gt;</button>
+        <button class="tag-btn" type="button" data-tag="<whisper>">&lt;whisper&gt;</button>
+      </div>
+
+      <!-- Single Speaker -->
+      <div class="field" id="singleEditor" style="flex:1;">
+        <div class="field-label">
+          <strong>Teks naskah</strong>
+          <span id="charCount" style="font-variant-numeric:tabular-nums;">164 karakter · ~11 dtk</span>
+        </div>
+        <textarea class="script-editor" id="scriptInput">Di tanah Bugis, suara lesung yang beradu bukan sekadar irama panen. <short pause> Mappadendang adalah doa, syukur, dan perayaan kehidupan bersama. <breath></textarea>
+      </div>
+
+      <!-- Multi-Speaker -->
+      <div class="dialogue hidden" id="multiEditor">
+        <div class="turn">
+          <div class="turn-top">
+            <strong>Speaker 1</strong>
+            <select>
+              <option selected>Kore — Warm clear</option>
+              <option>Aoede — Soft narrative</option>
+              <option>Puck — Friendly</option>
+              <option>Charon — Deep</option>
+            </select>
+          </div>
+          <textarea>Selamat malam. <short pause> Kali ini kita bahas tradisi Mappadendang dari Sulawesi Selatan.</textarea>
+        </div>
+        <div class="turn">
+          <div class="turn-top">
+            <strong>Speaker 2</strong>
+            <select>
+              <option>Kore — Warm clear</option>
+              <option selected>Charon — Deep</option>
+              <option>Fenrir — Authoritative</option>
+            </select>
+          </div>
+          <textarea><chuckle> Bunyi alu dan lesungnya membentuk pola ritmis seperti musik perkusi hidup.</textarea>
+        </div>
+        <button class="btn" type="button" style="align-self:flex-start;">+ Tambah dialog</button>
+      </div>
+    </main>
+
+    <!-- Compact Right Panel -->
+    <aside class="side">
+      <div class="side-scroll">
+        <div class="field">
+          <div class="field-label"><strong>Model</strong></div>
+          <div class="row-inline">
+            <select id="modelSelect">
+              <option value="gemini-3.8-flash-tts" selected>gemini-3.8-flash-tts</option>
+              <option value="gemini-3.8-flash-lite-tts">gemini-3.8-flash-lite-tts</option>
+            </select>
+            <button class="icon-btn" type="button" id="refreshBtn" title="Refresh daftar model dari Gemini API">
+              <svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field" id="voiceField">
+          <div class="field-label"><strong>Suara</strong></div>
+          <select id="voiceSelect">
+            <optgroup label="Narasi">
+              <option selected>Kore — Warm & clear</option>
+              <option>Charon — Deep documentary</option>
+              <option>Aoede — Soft storytelling</option>
+              <option>Orus — Calm baritone</option>
+            </optgroup>
+            <optgroup label="Percakapan">
+              <option>Puck — Friendly</option>
+              <option>Zephyr — Bright</option>
+              <option>Leda — Gentle</option>
+              <option>Fenrir — Authoritative</option>
+            </optgroup>
+            <option>Custom (Voice design)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <div class="field-label"><strong>Bahasa</strong></div>
+          <select id="langSelect">
+            <option selected>Auto-detect (130+ bahasa)</option>
+            <option>Indonesian (id-ID)</option>
+            <option>Javanese (jv-ID)</option>
+            <option>Sundanese (su-ID)</option>
+            <option>Malay (ms-MY)</option>
+            <option>English — US (en-US)</option>
+            <option>English — UK (en-GB)</option>
+            <option>Japanese (ja-JP)</option>
+            <option>Korean (ko-KR)</option>
+            <option>Arabic (ar-SA)</option>
+          </select>
+        </div>
+
+        <details class="more">
+          <summary><span>Pengaturan lanjutan</span><span>▾</span></summary>
+          <div class="more-body">
+            <div class="field">
+              <div class="field-label"><strong>Voice design</strong><span>Opsional</span></div>
+              <input type="text" placeholder="pria 35 thn, suara tenang" />
+            </div>
+            <div class="field">
+              <div class="field-label"><strong>Temperature</strong><span id="tempVal" style="font-variant-numeric:tabular-nums;">1.0</span></div>
+              <input id="tempRange" type="range" min="0" max="2" step="0.1" value="1.0" />
+            </div>
+            <div class="field">
+              <div class="field-label"><strong>Format output</strong></div>
+              <select>
+                <option selected>audio/wav (RIFF)</option>
+                <option>audio/l16 (PCM 24 kHz)</option>
+              </select>
+            </div>
+            <div class="field">
+              <div class="field-label"><strong>Seed</strong><span>Opsional</span></div>
+              <input type="number" placeholder="Acak jika kosong" />
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="side-foot">
+        <button class="btn-primary" id="generateBtn" type="button">Generate speech</button>
+        <div class="status" id="statusMsg">Preview statis · native Rust (egui + rodio)</div>
+      </div>
+    </aside>
+
+    <!-- Bottom Player Bar -->
+    <footer class="player">
+      <div>
+        <div class="np-title">52_Mappadendang_Bugis_vo.wav</div>
+        <div class="np-sub">gemini-3.8-flash-tts · Kore</div>
+      </div>
+
+      <div class="transport">
+        <button class="play-btn" id="playBtn" type="button" aria-label="Play atau pause">
+          <svg class="ico" id="playIcon" viewBox="0 0 24 24" style="fill:currentColor;stroke:none;">
+            <polygon points="7,4 20,12 7,20"/>
+          </svg>
+        </button>
+        <span class="time">00:16</span>
+        <svg class="waveform" id="waveformSvg" viewBox="0 0 600 28" preserveAspectRatio="none" aria-label="Waveform"></svg>
+        <span class="time" style="text-align:right;">00:42</span>
+      </div>
+
+      <div class="player-right">
+        <select aria-label="Kecepatan">
+          <option>0.9×</option>
+          <option selected>1.0×</option>
+          <option>1.25×</option>
+          <option>1.5×</option>
+        </select>
+        <button class="btn" type="button">Export .wav</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="backdrop" id="settingsModal" role="dialog" aria-modal="true">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h2>Koneksi & API Key</h2>
+        <button class="btn btn-plain" id="closeSettings" type="button">Tutup</button>
+      </div>
+      <div class="field">
+        <div class="field-label"><strong>Gemini API Key</strong><span>macOS Keychain</span></div>
+        <input type="text" value="AIza••••••••••••••••••••" />
+      </div>
+      <button class="btn" type="button" id="companionBtn" style="justify-content:center;">
+        Buka mode Web Companion (Fase 2)
+      </button>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn" id="cancelSettings" type="button">Batal</button>
+        <button class="btn" id="saveSettings" type="button" style="background:var(--ink);color:#fdfcfa;border-color:var(--ink);">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Modal -->
+  <div class="backdrop" id="historyModal" role="dialog" aria-modal="true">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h2>Riwayat lokal</h2>
+        <button class="btn btn-plain" id="closeHistory" type="button">Tutup</button>
+      </div>
+      <div class="history-row"><span>52_Mappadendang_Bugis_vo.wav</span><span style="color:var(--muted);">00:42</span></div>
+      <div class="history-row"><span>intro_podcast_2spk.wav</span><span style="color:var(--muted);">01:18</span></div>
+      <div class="history-row"><span>hook_dokumenter_v2.wav</span><span style="color:var(--muted);">00:24</span></div>
+    </div>
+  </div>
+
+<script>
+  // Flat waveform SVG
+  const svg = document.getElementById('waveformSvg');
+  const bars = 88;
+  const progressAt = 34;
+  for (let i = 0; i < bars; i++) {
+    const wave = Math.sin(i * 0.42) * 0.35 + Math.sin(i * 1.13) * 0.25 + 0.45;
+    const h = Math.max(4, Math.min(24, Math.round(wave * 24)));
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('x', String(i * (600 / bars)));
+    rect.setAttribute('y', String((28 - h) / 2));
+    rect.setAttribute('width', '4');
+    rect.setAttribute('height', String(h));
+    rect.setAttribute('rx', '1');
+    rect.setAttribute('fill', i < progressAt ? '#2c5e5b' : '#d8d3c8');
+    svg.appendChild(rect);
+  }
+
+  // Char & duration estimate
+  const scriptInput = document.getElementById('scriptInput');
+  const charCount = document.getElementById('charCount');
+  const statusMsg = document.getElementById('statusMsg');
+  function updateCount() {
+    const clean = scriptInput.value.replace(/<[^>]+>/g, '').trim();
+    const estSec = Math.max(1, Math.round(clean.length / 14));
+    charCount.textContent = `${scriptInput.value.length} karakter · ~${estSec} dtk`;
+  }
+  scriptInput.addEventListener('input', updateCount);
+  updateCount();
+
+  // Tag insert
+  document.querySelectorAll('.tag-btn').forEach(btn => {
+    btn.onclick = () => {
+      const tag = btn.dataset.tag;
+      const s = scriptInput.selectionStart;
+      const e = scriptInput.selectionEnd;
+      const v = scriptInput.value;
+      const pad = s > 0 && v[s - 1] !== ' ' && v[s - 1] !== '\n' ? ' ' : '';
+      scriptInput.value = v.slice(0, s) + pad + tag + ' ' + v.slice(e);
+      scriptInput.focus();
+      updateCount();
+    };
+  });
+
+  // Single vs Multi
+  const singleBtn = document.getElementById('singleBtn');
+  const multiBtn = document.getElementById('multiBtn');
+  const singleEditor = document.getElementById('singleEditor');
+  const multiEditor = document.getElementById('multiEditor');
+  const voiceField = document.getElementById('voiceField');
+  singleBtn.onclick = () => {
+    singleBtn.classList.add('active'); multiBtn.classList.remove('active');
+    singleEditor.classList.remove('hidden'); multiEditor.classList.add('hidden');
+    voiceField.classList.remove('hidden');
+  };
+  multiBtn.onclick = () => {
+    multiBtn.classList.add('active'); singleBtn.classList.remove('active');
+    multiEditor.classList.remove('hidden'); singleEditor.classList.add('hidden');
+    voiceField.classList.add('hidden');
+  };
+
+  // Range & buttons
+  document.getElementById('tempRange').oninput = e => {
+    document.getElementById('tempVal').textContent = Number(e.target.value).toFixed(1);
+  };
+  document.getElementById('refreshBtn').onclick = () => {
+    statusMsg.textContent = 'Simulasi: GET /v1beta/models';
+  };
+  document.getElementById('generateBtn').onclick = () => {
+    const m = document.getElementById('modelSelect').value;
+    statusMsg.textContent = `Simulasi: kirim ke ${m}...`;
+    setTimeout(() => { statusMsg.textContent = 'Selesai · audio siap diputar'; }, 700);
+  };
+
+  // Play toggle
+  let playing = false;
+  document.getElementById('playBtn').onclick = () => {
+    playing = !playing;
+    document.getElementById('playIcon').innerHTML = playing
+      ? '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'
+      : '<polygon points="7,4 20,12 7,20"/>';
+  };
+
+  // Modals
+  const sModal = document.getElementById('settingsModal');
+  const hModal = document.getElementById('historyModal');
+  document.getElementById('settingsBtn').onclick = () => sModal.classList.add('open');
+  ['closeSettings', 'cancelSettings', 'saveSettings'].forEach(id => {
+    document.getElementById(id).onclick = () => sModal.classList.remove('open');
+  });
+  document.getElementById('historyBtn').onclick = () => hModal.classList.add('open');
+  document.getElementById('closeHistory').onclick = () => hModal.classList.remove('open');
+  document.getElementById('companionBtn').onclick = () => {
+    sModal.classList.remove('open');
+    statusMsg.textContent = 'Fase 2 · meluncurkan gemini-tts-web';
+  };
+  [sModal, hModal].forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); }));
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+/target
+/dist
+.DS_Store
+*.wav
+*.pcm
+*.db
+*.log
+voices_cache.json
+.env

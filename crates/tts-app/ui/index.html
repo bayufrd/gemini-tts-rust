@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>gemini-tts-rs</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --surface: #fdfcfa;
+    --surface-2: #efece5;
+    --border: #e1ddd3;
+    --border-strong: #cfc9bc;
+    --ink: #1f1e1b;
+    --ink-2: #3d3a34;
+    --muted: #6e695f;
+    --accent: #2c5e5b;
+    --positive: #2d7a4f;
+    --danger: #b42318;
+    --radius: 8px;
+    --radius-sm: 6px;
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--ink);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, select, input, textarea { font-family: inherit; font-size: 13px; color: var(--ink); }
+  button { cursor: pointer; }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .app {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 296px;
+    grid-template-rows: 52px 1fr 68px;
+    grid-template-areas:
+      "topbar topbar"
+      "main side"
+      "player player";
+  }
+
+  .topbar {
+    grid-area: topbar;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-mark { width: 20px; height: 20px; color: var(--accent); display: flex; align-items: center; }
+  .brand h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+  .topbar-actions { display: flex; align-items: center; gap: 8px; }
+
+  .ico {
+    width: 15px; height: 15px; stroke: currentColor; stroke-width: 1.6; fill: none;
+    stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0;
+  }
+  .btn {
+    height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--surface); color: var(--ink-2); font-size: 12.5px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); color: var(--ink); }
+  .btn-plain { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn-plain:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); border-color: transparent; }
+  .btn-primary {
+    height: 38px; width: 100%; border: none; border-radius: var(--radius-sm);
+    background: var(--ink); color: #fdfcfa; font-weight: 600; font-size: 13px;
+  }
+  .btn-primary:hover:not(:disabled) { background: #33312c; }
+  .btn-danger { color: var(--danger); }
+
+  .seg {
+    display: inline-flex; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 2px;
+  }
+  .seg button {
+    height: 26px; padding: 0 11px; border: none; border-radius: 4px;
+    background: transparent; color: var(--muted); font-size: 12px; font-weight: 500;
+  }
+  .seg button.active { background: var(--surface); color: var(--ink); }
+
+  .main {
+    grid-area: main; padding: 24px 28px; display: flex; flex-direction: column;
+    gap: 16px; overflow-y: auto; min-height: 0;
+  }
+  .main-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .main-title { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field-label { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+  .field-label strong { color: var(--ink-2); font-weight: 500; }
+
+  textarea, input[type="text"], input[type="password"], input[type="number"], select {
+    width: 100%; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 9px 11px; outline: none;
+  }
+  textarea:focus, input:focus, select:focus { border-color: var(--accent); }
+  .style-input { min-height: 48px; resize: vertical; }
+  .script-editor { flex: 1; min-height: 260px; resize: none; font-size: 15px; line-height: 1.7; padding: 16px; }
+
+  .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .tag-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
+  .tag-btn {
+    height: 26px; padding: 0 9px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--ink-2);
+  }
+  .tag-btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+
+  .dialogue { display: flex; flex-direction: column; gap: 12px; }
+  .turn {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .turn-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .turn-top-right { display: flex; align-items: center; gap: 6px; }
+  .turn-top select { width: auto; height: 28px; padding: 0 8px; font-size: 12px; background: var(--bg); }
+  .turn textarea { min-height: 58px; background: var(--bg); }
+
+  .side {
+    grid-area: side; background: var(--surface); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .side-scroll {
+    flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .row-inline { display: flex; gap: 6px; align-items: center; }
+  .icon-btn {
+    width: 34px; height: 34px; flex-shrink: 0; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); background: var(--bg); color: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .icon-btn:hover { color: var(--ink); border-color: var(--border-strong); }
+
+  details.more { border-top: 1px solid var(--border); padding-top: 14px; }
+  details.more summary {
+    font-size: 12.5px; font-weight: 500; color: var(--muted); cursor: pointer;
+    list-style: none; display: flex; justify-content: space-between; align-items: center;
+  }
+  details.more summary:hover { color: var(--ink); }
+  details.more[open] summary { margin-bottom: 14px; color: var(--ink-2); }
+  .more-body { display: flex; flex-direction: column; gap: 14px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+  .side-foot {
+    border-top: 1px solid var(--border); padding: 16px 20px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .status { font-size: 11.5px; color: var(--muted); text-align: center; min-height: 16px; }
+  .status.ok { color: var(--positive); }
+  .status.err { color: var(--danger); }
+
+  .dot-status { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
+  .dot-status.ok { background: var(--positive); }
+
+  .player {
+    grid-area: player; background: var(--surface); border-top: 1px solid var(--border);
+    padding: 0 24px; display: grid; grid-template-columns: 220px 1fr 200px;
+    align-items: center; gap: 18px;
+  }
+  .np-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .transport { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .play-btn {
+    width: 34px; height: 34px; border-radius: 50%; border: none;
+    background: var(--ink); color: #fdfcfa; display: flex; align-items: center;
+    justify-content: center; flex-shrink: 0;
+  }
+  .play-btn:hover:not(:disabled) { background: #33312c; }
+  .time { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; width: 36px; flex-shrink: 0; }
+  .waveform { flex: 1; height: 28px; min-width: 0; cursor: pointer; }
+  .player-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .player-right select { width: 68px; height: 32px; padding: 0 6px; font-size: 12px; background: var(--bg); }
+
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(31, 30, 27, 0.32);
+    display: none; align-items: center; justify-content: center; z-index: 40;
+  }
+  .backdrop.open { display: flex; }
+  .dialog {
+    width: 460px; max-height: 82vh; background: var(--surface);
+    border: 1px solid var(--border-strong); border-radius: var(--radius);
+    padding: 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto;
+  }
+  .dialog-head { display: flex; justify-content: space-between; align-items: center; }
+  .dialog-head h2 { font-size: 15px; font-weight: 600; }
+  .history-list { display: flex; flex-direction: column; gap: 8px; }
+  .history-row {
+    padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--bg); display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .h-info { min-width: 0; flex: 1; }
+  .h-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h-meta { font-size: 11.5px; color: var(--muted); }
+  .h-actions { display: flex; gap: 4px; flex-shrink: 0; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <input type="file" id="filePicker" accept=".md,.txt,.markdown" class="hidden" />
+  <audio id="audioEl" class="hidden"></audio>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24" style="width:18px;height:18px;">
+            <path d="M4 12v0M8 8v8M12 4v16M16 9v6M20 12v0"/>
+          </svg>
+        </span>
+        <h1>gemini-tts-rs</h1>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-plain" type="button" id="historyBtn">Riwayat (0)</button>
+        <button class="btn" type="button" id="openFileBtn">Buka .md / .txt</button>
+        <button class="btn" type="button" id="settingsBtn">
+          <span class="dot-status" id="keyDot"></span><span id="keyBtnLabel">API Key</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main">
+      <div class="main-head">
+        <div class="main-title">Naskah suara</div>
+        <div class="seg" role="group" aria-label="Mode speaker">
+          <button class="active" id="singleBtn" type="button">Single</button>
+          <button id="multiBtn" type="button">Multi-speaker</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">
+          <strong>Gaya bicara</strong>
+          <span>Tidak dibaca literal</span>
+        </div>
+        <textarea class="style-input" id="styleInput" placeholder="Contoh: Narator dokumenter hangat, tempo tenang, bahasa Indonesia jelas."></textarea>
+      </div>
+
+      <div class="tags" id="tagStrip">
+        <span class="tag-label">Tag vokal:</span>
+      </div>
+
+      <div class="field" id="singleEditor" style="flex:1;">
+        <div class="field-label">
+          <strong>Teks naskah</strong>
+          <span id="charCount" style="font-variant-numeric:tabular-nums;">0 karakter</span>
+        </div>
+        <textarea class="script-editor" id="scriptInput" placeholder="Tempel naskah atau buka file .md / .txt..."></textarea>
+      </div>
+
+      <div class="dialogue hidden" id="multiEditor">
+        <div id="turnsContainer" style="display:flex;flex-direction:column;gap:10px;"></div>
+        <button class="btn" type="button" id="addTurnBtn" style="align-self:flex-start;">+ Tambah dialog</button>
+      </div>
+    </main>
+
+    <aside class="side">
+      <div class="side-scroll">
+        <div class="field">
+          <div class="field-label"><strong>Judul file</strong><span>Opsional</span></div>
+          <input type="text" id="titleInput" placeholder="cth: 52_mappadendang_vo" />
+        </div>
+
+        <div class="field">
+          <div class="field-label"><strong>Model</strong></div>
+          <div class="row-inline">
+            <select id="modelSelect"></select>
+            <button class="icon-btn" type="button" id="refreshBtn" title="Refresh daftar model dari Gemini API">
+              <svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field" id="voiceField">
+          <div class="field-label"><strong>Suara</strong><span id="voiceCountLbl"></span></div>
+          <input type="text" id="voiceSearchInput" placeholder="Cari suara... (cth: mako, kore, female)" />
+          <div class="row-inline">
+            <select id="voiceSelect"></select>
+            <button class="icon-btn" type="button" id="refreshVoicesBtn" title="Ambil semua suara dari Gemini API (/v1beta/voices)">
+              <svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label"><strong>Bahasa</strong></div>
+          <select id="langSelect"></select>
+        </div>
+
+        <details class="more">
+          <summary><span>Pengaturan lanjutan</span><span>▾</span></summary>
+          <div class="more-body">
+            <div class="field">
+              <div class="field-label"><strong>Voice design</strong><span>Opsional</span></div>
+              <input type="text" id="voiceDesignInput" placeholder="pria 35 thn, suara tenang" />
+            </div>
+            <div class="field">
+              <div class="field-label"><strong>Temperature</strong><span id="tempVal" style="font-variant-numeric:tabular-nums;">1.0</span></div>
+              <input id="tempRange" type="range" min="0" max="2" step="0.1" value="1.0" />
+            </div>
+            <div class="field">
+              <div class="field-label"><strong>Format output</strong></div>
+              <select id="formatSelect">
+                <option value="audio/wav" selected>audio/wav (RIFF)</option>
+                <option value="audio/l16">audio/l16 (PCM 24 kHz)</option>
+              </select>
+            </div>
+            <div class="field">
+              <div class="field-label"><strong>Seed</strong><span>Opsional</span></div>
+              <input type="number" id="seedInput" placeholder="Acak jika kosong" />
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="side-foot">
+        <button class="btn-primary" id="generateBtn" type="button">Generate speech</button>
+        <div class="status" id="statusMsg">Memuat konfigurasi...</div>
+      </div>
+    </aside>
+
+    <footer class="player">
+      <div>
+        <div class="np-title" id="npTitle">Belum ada audio</div>
+        <div class="np-sub" id="npSub">Generate atau pilih dari riwayat</div>
+      </div>
+
+      <div class="transport">
+        <button class="play-btn" id="playBtn" type="button" disabled aria-label="Play atau pause">
+          <svg class="ico" id="playIcon" viewBox="0 0 24 24" style="fill:currentColor;stroke:none;">
+            <polygon points="7,4 20,12 7,20"/>
+          </svg>
+        </button>
+        <span class="time" id="curTime">00:00</span>
+        <svg class="waveform" id="waveformSvg" viewBox="0 0 600 28" preserveAspectRatio="none" aria-label="Waveform"></svg>
+        <span class="time" id="durTime" style="text-align:right;">00:00</span>
+      </div>
+
+      <div class="player-right">
+        <select id="speedSelect" aria-label="Kecepatan">
+          <option value="0.9">0.9×</option>
+          <option value="1" selected>1.0×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+        </select>
+        <button class="btn" type="button" id="saveAsBtn" disabled>Save As</button>
+        <button class="btn" type="button" id="exportBtn" disabled>.wav</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="backdrop" id="settingsModal" role="dialog" aria-modal="true">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h2>Koneksi & API Key</h2>
+        <button class="btn btn-plain" id="closeSettings" type="button">Tutup</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);" id="keyMetaInfo">
+        Disimpan aman di macOS Keychain (tidak ditulis plaintext).
+      </div>
+      <div class="field">
+        <div class="field-label"><strong>API Key Utama (Akun 1)</strong><span id="keyMaskedBadge">Belum diatur</span></div>
+        <input type="password" id="apiKeyInput" placeholder="Tempel key akun 1 (AIza... / AQ...)" autocomplete="off" />
+      </div>
+      <div class="field">
+        <div class="field-label"><strong>API Key Fallback (Akun 2)</strong><span id="fallbackMaskedBadge">Opsional</span></div>
+        <div class="row-inline">
+          <input type="password" id="fallbackKeyInput" placeholder="Dipakai otomatis jika Akun 1 limit / error" autocomplete="off" />
+          <button class="btn btn-plain btn-danger" type="button" id="deleteFallbackBtn" style="flex-shrink:0;">Hapus</button>
+        </div>
+      </div>
+      <div class="field">
+        <div class="field-label"><strong>Folder output default</strong><span>Untuk file .wav baru</span></div>
+        <div class="row-inline">
+          <input type="text" id="outputDirInput" placeholder="~/Music/gemini-tts" />
+          <button class="btn" type="button" id="pickFolderBtn" style="flex-shrink:0;">Pilih...</button>
+        </div>
+      </div>
+      <div class="field">
+        <div class="field-label"><strong>Base URL</strong><span>Default v1beta</span></div>
+        <input type="text" id="baseUrlInput" />
+      </div>
+      <button class="btn" type="button" id="companionBtn" style="justify-content:center;">
+        Buka Google AI Studio di browser
+      </button>
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+        <button class="btn btn-plain btn-danger" id="deleteKeyBtn" type="button">Hapus key</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" id="cancelSettings" type="button">Batal</button>
+          <button class="btn" id="saveSettingsBtn" type="button" style="background:var(--ink);color:#fdfcfa;border-color:var(--ink);">Simpan ke Keychain</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- History & SQLite Logs Modal -->
+  <div class="backdrop" id="historyModal" role="dialog" aria-modal="true">
+    <div class="dialog" style="width:520px;">
+      <div class="dialog-head">
+        <div class="seg">
+          <button class="active" id="tabHistoryBtn" type="button">Riwayat audio</button>
+          <button id="tabLogsBtn" type="button">Log SQLite</button>
+        </div>
+        <button class="btn btn-plain" id="closeHistory" type="button">Tutup</button>
+      </div>
+      <div class="history-list" id="historyList"></div>
+      <div class="history-list hidden" id="logsList"></div>
+    </div>
+  </div>
+
+<script>
+  const state = {
+    mode: 'single',
+    voices: [],
+    history: [],
+    currentAudioId: null,
+    turns: [
+      { speaker: 'Speaker 1', voice: 'Kore', text: '' },
+      { speaker: 'Speaker 2', voice: 'Charon', text: '' },
+    ],
+  };
+
+  const el = id => document.getElementById(id);
+  const audioEl = el('audioEl');
+
+  function setStatus(msg, kind = '') {
+    const s = el('statusMsg');
+    s.textContent = msg;
+    s.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function fmtTime(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '00:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function renderWaveform(progress = 0) {
+    const svg = el('waveformSvg');
+    svg.innerHTML = '';
+    const bars = 88;
+    const active = Math.round(progress * bars);
+    for (let i = 0; i < bars; i++) {
+      const wave = Math.sin(i * 0.42) * 0.35 + Math.sin(i * 1.13) * 0.25 + 0.45;
+      const h = Math.max(4, Math.min(24, Math.round(wave * 24)));
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', String(i * (600 / bars)));
+      rect.setAttribute('y', String((28 - h) / 2));
+      rect.setAttribute('width', '4');
+      rect.setAttribute('height', String(h));
+      rect.setAttribute('rx', '1');
+      rect.setAttribute('fill', i < active ? '#2c5e5b' : '#d8d3c8');
+      svg.appendChild(rect);
+    }
+  }
+  renderWaveform(0);
+
+  function updateCharCount() {
+    const raw = el('scriptInput').value;
+    const clean = raw.replace(/<[^>]+>/g, '').trim();
+    const est = clean ? Math.max(1, Math.round(clean.length / 14)) : 0;
+    el('charCount').textContent = `${raw.length} karakter${est ? ` · ~${est} dtk` : ''}`;
+  }
+  el('scriptInput').addEventListener('input', updateCharCount);
+
+  function updateKeyUi(ks) {
+    const dot = el('keyDot');
+    const lbl = el('keyBtnLabel');
+    const badge = el('keyMaskedBadge');
+    const fbBadge = el('fallbackMaskedBadge');
+    const meta = el('keyMetaInfo');
+    const count = (ks.configured ? 1 : 0) + (ks.fallback_configured ? 1 : 0);
+    if (count > 0) {
+      dot.classList.add('ok');
+      lbl.textContent = count === 2 ? 'API Key (2)' : 'API Key siap';
+    } else {
+      dot.classList.remove('ok');
+      lbl.textContent = 'Set API Key';
+    }
+    badge.textContent = ks.configured ? (ks.masked || 'Tersimpan') : 'Belum diatur';
+    fbBadge.textContent = ks.fallback_configured ? (ks.fallback_masked || 'Tersimpan') : 'Opsional';
+    meta.textContent = `Keychain: ${ks.backend} · SQLite: ${ks.db_path || 'gemini-tts.db'}`;
+    el('baseUrlInput').value = ks.base_url || '';
+    el('outputDirInput').value = ks.output_dir || '';
+  }
+
+  function populateModels(models, keepCurrent = true) {
+    const sel = el('modelSelect');
+    const prev = sel.value;
+    sel.innerHTML = '';
+    models.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.source === 'api' ? `${m.id} (API)` : m.id;
+      sel.appendChild(opt);
+    });
+    if (keepCurrent && prev && [...sel.options].some(o => o.value === prev)) {
+      sel.value = prev;
+    }
+  }
+
+  function populateVoices(voices, filter = '') {
+    if (filter === '') state.voices = voices;
+    const sel = el('voiceSelect');
+    const prev = sel.value;
+    const q = filter.trim().toLowerCase();
+    const list = q
+      ? state.voices.filter(v =>
+          `${v.name} ${v.group} ${v.description} ${v.language_code || ''} ${v.gender || ''} ${v.accent || ''}`
+            .toLowerCase()
+            .includes(q)
+        )
+      : state.voices;
+    const lbl = el('voiceCountLbl');
+    if (lbl) lbl.textContent = q ? `${list.length}/${state.voices.length}` : `${state.voices.length} suara`;
+    sel.innerHTML = '';
+    const capped = list.slice(0, 300);
+    const groups = {};
+    capped.forEach(v => { (groups[v.group] ||= []).push(v); });
+    Object.entries(groups).forEach(([g, items]) => {
+      const og = document.createElement('optgroup');
+      og.label = g;
+      items.forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = v.name;
+        const short = v.description.length > 64 ? v.description.slice(0, 61) + '...' : v.description;
+        opt.textContent = `${v.name} — ${short}`;
+        og.appendChild(opt);
+      });
+      sel.appendChild(og);
+    });
+    const custom = document.createElement('option');
+    custom.value = 'custom';
+    custom.textContent = 'Custom (Voice design)';
+    sel.appendChild(custom);
+    if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+  }
+  el('voiceSearchInput').addEventListener('input', e => populateVoices(state.voices, e.target.value));
+
+  async function refreshVoices(silent = false) {
+    if (!silent) setStatus('Mengambil daftar lengkap suara dari API...');
+    try {
+      const res = await fetch('/api/voices?refresh=1');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal memuat suara');
+      populateVoices(data.voices, el('voiceSearchInput').value);
+      if (!silent) setStatus(`${data.voices.length} suara dimuat & disimpan lokal`, 'ok');
+    } catch (err) {
+      if (!silent) setStatus(err.message, 'err');
+    }
+  }
+  el('refreshVoicesBtn').onclick = () => refreshVoices(false);
+
+  function populateLanguages(langs) {
+    const sel = el('langSelect');
+    sel.innerHTML = '';
+    const groups = {};
+    langs.forEach(l => (groups[l.group] ||= []).push(l));
+    Object.entries(groups).forEach(([g, list]) => {
+      const og = document.createElement('optgroup');
+      og.label = g;
+      list.forEach(l => {
+        const opt = document.createElement('option');
+        opt.value = l.code;
+        opt.textContent = l.label;
+        og.appendChild(opt);
+      });
+      sel.appendChild(og);
+    });
+  }
+
+  function populateTags(tags) {
+    const strip = el('tagStrip');
+    tags.forEach(tag => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tag-btn';
+      btn.textContent = tag;
+      btn.onclick = () => {
+        const target = state.mode === 'single'
+          ? el('scriptInput')
+          : el('turnsContainer').querySelector('textarea');
+        if (!target) return;
+        const s = target.selectionStart || 0;
+        const e = target.selectionEnd || 0;
+        const v = target.value;
+        const pad = s > 0 && v[s - 1] !== ' ' && v[s - 1] !== '\n' ? ' ' : '';
+        target.value = v.slice(0, s) + pad + tag + ' ' + v.slice(e);
+        target.focus();
+        if (target === el('scriptInput')) updateCharCount();
+        else target.dispatchEvent(new Event('input'));
+      };
+      strip.appendChild(btn);
+    });
+  }
+
+  function renderTurns() {
+    const container = el('turnsContainer');
+    container.innerHTML = '';
+    state.turns.forEach((turn, idx) => {
+      const card = document.createElement('div');
+      card.className = 'turn';
+      const top = document.createElement('div');
+      top.className = 'turn-top';
+      const label = document.createElement('strong');
+      label.textContent = turn.speaker;
+      const right = document.createElement('div');
+      right.className = 'turn-top-right';
+      const vSel = document.createElement('select');
+      state.voices.forEach(v => {
+        const o = document.createElement('option');
+        o.value = v.name;
+        o.textContent = `${v.name} — ${v.description}`;
+        if (v.name === turn.voice) o.selected = true;
+        vSel.appendChild(o);
+      });
+      vSel.onchange = () => { state.turns[idx].voice = vSel.value; };
+      right.appendChild(vSel);
+      if (state.turns.length > 1) {
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'btn btn-plain';
+        rm.textContent = 'Hapus';
+        rm.onclick = () => { state.turns.splice(idx, 1); renderTurns(); };
+        right.appendChild(rm);
+      }
+      top.appendChild(label);
+      top.appendChild(right);
+      const ta = document.createElement('textarea');
+      ta.placeholder = `Dialog ${turn.speaker}...`;
+      ta.value = turn.text;
+      ta.oninput = () => { state.turns[idx].text = ta.value; };
+      card.appendChild(top);
+      card.appendChild(ta);
+      container.appendChild(card);
+    });
+  }
+
+  function renderHistory() {
+    el('historyBtn').textContent = `Riwayat (${state.history.length})`;
+    const list = el('historyList');
+    list.innerHTML = '';
+    if (!state.history.length) {
+      list.innerHTML = '<div style="font-size:12.5px;color:var(--muted);padding:12px 0;">Belum ada audio tersimpan.</div>';
+      return;
+    }
+    state.history.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'history-row';
+      row.innerHTML = `
+        <div class="h-info">
+          <div class="h-title"></div>
+          <div class="h-meta"></div>
+        </div>
+        <div class="h-actions"></div>
+      `;
+      row.querySelector('.h-title').textContent = item.title;
+      row.querySelector('.h-meta').textContent = `${item.voice_label} · ${fmtTime(item.duration_secs)} · ${item.model}`;
+      const acts = row.querySelector('.h-actions');
+      const play = document.createElement('button');
+      play.type = 'button';
+      play.className = 'btn';
+      play.textContent = 'Putar';
+      play.onclick = () => { loadTrack(item, true); el('historyModal').classList.remove('open'); };
+      const sa = document.createElement('button');
+      sa.type = 'button';
+      sa.className = 'btn';
+      sa.textContent = 'Save As';
+      sa.onclick = async () => {
+        const res = await fetch(`/api/audio/${item.id}/save-as`, { method: 'POST' });
+        const d = await res.json();
+        if (res.ok && !d.cancelled) setStatus(`Disimpan ke ${d.path}`, 'ok');
+      };
+      const dl = document.createElement('button');
+      dl.type = 'button';
+      dl.className = 'btn';
+      dl.textContent = '.wav';
+      dl.onclick = () => { window.location.href = `/api/audio/${item.id}/download`; };
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn btn-plain btn-danger';
+      del.textContent = 'Hapus';
+      del.onclick = async () => {
+        const res = await fetch(`/api/history/${item.id}`, { method: 'DELETE' });
+        if (res.ok) {
+          state.history = state.history.filter(h => h.id !== item.id);
+          renderHistory();
+        }
+      };
+      acts.append(play, sa, dl, del);
+      list.appendChild(row);
+    });
+  }
+
+  function loadTrack(item, autoPlay = false) {
+    state.currentAudioId = item.id;
+    el('npTitle').textContent = item.file_name;
+    el('npSub').textContent = `${item.model} · ${item.voice_label}`;
+    el('durTime').textContent = fmtTime(item.duration_secs);
+    el('playBtn').disabled = false;
+    el('saveAsBtn').disabled = false;
+    el('exportBtn').disabled = false;
+    audioEl.src = `/api/audio/${item.id}`;
+    audioEl.playbackRate = Number(el('speedSelect').value);
+    renderWaveform(0);
+    if (autoPlay) {
+      audioEl.play().catch(() => {});
+    }
+  }
+
+  // Audio events
+  audioEl.addEventListener('play', () => {
+    el('playIcon').innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+  });
+  audioEl.addEventListener('pause', () => {
+    el('playIcon').innerHTML = '<polygon points="7,4 20,12 7,20"/>';
+  });
+  audioEl.addEventListener('timeupdate', () => {
+    const dur = audioEl.duration || 1;
+    el('curTime').textContent = fmtTime(audioEl.currentTime);
+    if (Number.isFinite(audioEl.duration)) el('durTime').textContent = fmtTime(audioEl.duration);
+    renderWaveform(Math.min(1, audioEl.currentTime / dur));
+  });
+  el('playBtn').onclick = () => {
+    if (!state.currentAudioId) return;
+    if (audioEl.paused) audioEl.play().catch(() => {});
+    else audioEl.pause();
+  };
+  el('waveformSvg').onclick = e => {
+    if (!Number.isFinite(audioEl.duration) || audioEl.duration <= 0) return;
+    const rect = el('waveformSvg').getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    audioEl.currentTime = ratio * audioEl.duration;
+  };
+  el('speedSelect').onchange = () => { audioEl.playbackRate = Number(el('speedSelect').value); };
+  el('exportBtn').onclick = () => {
+    if (state.currentAudioId) window.location.href = `/api/audio/${state.currentAudioId}/download`;
+  };
+  el('saveAsBtn').onclick = async () => {
+    if (!state.currentAudioId) return;
+    setStatus('Membuka dialog Save As...');
+    try {
+      const res = await fetch(`/api/audio/${state.currentAudioId}/save-as`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Save As gagal');
+      setStatus(data.cancelled ? 'Save As dibatalkan' : `Disimpan: ${data.path}`, data.cancelled ? '' : 'ok');
+    } catch (err) {
+      setStatus(err.message, 'err');
+    }
+  };
+  el('pickFolderBtn').onclick = async () => {
+    try {
+      const res = await fetch('/api/pick-folder', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal memilih folder');
+      if (!data.cancelled && data.key_status) {
+        updateKeyUi(data.key_status);
+        setStatus(`Folder default: ${data.output_dir}`, 'ok');
+      }
+    } catch (err) {
+      setStatus(err.message, 'err');
+    }
+  };
+
+  async function loadLogs() {
+    const list = el('logsList');
+    list.innerHTML = '<div style="font-size:12px;color:var(--muted);">Memuat log SQLite...</div>';
+    try {
+      const res = await fetch('/api/logs');
+      const data = await res.json();
+      list.innerHTML = '';
+      if (!data.items || !data.items.length) {
+        list.innerHTML = '<div style="font-size:12.5px;color:var(--muted);padding:12px 0;">Belum ada log aktivitas.</div>';
+        return;
+      }
+      data.items.forEach(l => {
+        const row = document.createElement('div');
+        row.className = 'history-row';
+        const info = document.createElement('div');
+        info.className = 'h-info';
+        const t = document.createElement('div');
+        t.className = 'h-title';
+        t.textContent = `[${l.level.toUpperCase()}] ${l.action}${l.status_code ? ' · ' + l.status_code : ''}${l.duration_ms != null ? ' · ' + l.duration_ms + 'ms' : ''}`;
+        const m = document.createElement('div');
+        m.className = 'h-meta';
+        m.textContent = l.detail;
+        info.append(t, m);
+        row.appendChild(info);
+        list.appendChild(row);
+      });
+    } catch (err) {
+      list.innerHTML = '<div style="font-size:12px;color:var(--danger);">Gagal memuat log.</div>';
+    }
+  }
+  el('tabHistoryBtn').onclick = () => {
+    el('tabHistoryBtn').classList.add('active');
+    el('tabLogsBtn').classList.remove('active');
+    el('historyList').classList.remove('hidden');
+    el('logsList').classList.add('hidden');
+  };
+  el('tabLogsBtn').onclick = () => {
+    el('tabLogsBtn').classList.add('active');
+    el('tabHistoryBtn').classList.remove('active');
+    el('logsList').classList.remove('hidden');
+    el('historyList').classList.add('hidden');
+    loadLogs();
+  };
+
+  // Mode toggle
+  el('singleBtn').onclick = () => {
+    state.mode = 'single';
+    el('singleBtn').classList.add('active'); el('multiBtn').classList.remove('active');
+    el('singleEditor').classList.remove('hidden'); el('multiEditor').classList.add('hidden');
+    el('voiceField').classList.remove('hidden');
+  };
+  el('multiBtn').onclick = () => {
+    state.mode = 'multi';
+    el('multiBtn').classList.add('active'); el('singleBtn').classList.remove('active');
+    el('multiEditor').classList.remove('hidden'); el('singleEditor').classList.add('hidden');
+    el('voiceField').classList.add('hidden');
+    renderTurns();
+  };
+  el('addTurnBtn').onclick = () => {
+    const n = state.turns.length + 1;
+    const fallbackVoice = state.voices[n % state.voices.length]?.name || 'Kore';
+    state.turns.push({ speaker: `Speaker ${n}`, voice: fallbackVoice, text: '' });
+    renderTurns();
+  };
+
+  // Open local .md / .txt
+  el('openFileBtn').onclick = () => el('filePicker').click();
+  el('filePicker').onchange = async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    el('scriptInput').value = text;
+    if (!el('titleInput').value.trim()) {
+      el('titleInput').value = file.name.replace(/\.[^.]+$/, '');
+    }
+    updateCharCount();
+    setStatus(`Dimuat: ${file.name}`, 'ok');
+    e.target.value = '';
+  };
+
+  // Temp slider
+  el('tempRange').oninput = e => {
+    el('tempVal').textContent = Number(e.target.value).toFixed(1);
+  };
+
+  // Refresh models from API
+  el('refreshBtn').onclick = async () => {
+    setStatus('Mengambil daftar model dari API...');
+    try {
+      const res = await fetch('/api/models?refresh=1');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal refresh model');
+      populateModels(data.models, true);
+      setStatus(`${data.models.length} model TTS dimuat dari API`, 'ok');
+    } catch (err) {
+      setStatus(err.message, 'err');
+    }
+  };
+
+  // Generate Speech
+  el('generateBtn').onclick = async () => {
+    const seedRaw = el('seedInput').value.trim();
+    const payload = {
+      model: el('modelSelect').value,
+      mode: state.mode,
+      title: el('titleInput').value.trim() || null,
+      style_instructions: el('styleInput').value.trim() || null,
+      text: el('scriptInput').value,
+      voice: el('voiceSelect').value,
+      voice_design: el('voiceDesignInput').value.trim() || null,
+      language_code: el('langSelect').value,
+      turns: state.turns,
+      temperature: Number(el('tempRange').value),
+      output_format: el('formatSelect').value,
+      seed: seedRaw === '' ? null : Number(seedRaw),
+    };
+    const btn = el('generateBtn');
+    btn.disabled = true;
+    btn.textContent = 'Generating...';
+    setStatus(`Mengirim ke ${payload.model}...`);
+    try {
+      const res = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal generate audio');
+      state.history.unshift(data);
+      renderHistory();
+      loadTrack(data, true);
+      const via = data.used_key ? ` · via ${data.used_key}` : '';
+      setStatus(`Selesai · ${fmtTime(data.duration_secs)}${via}`, 'ok');
+    } catch (err) {
+      setStatus(err.message, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Generate speech';
+    }
+  };
+
+  // Settings & History modals
+  const sModal = el('settingsModal');
+  const hModal = el('historyModal');
+  el('settingsBtn').onclick = () => sModal.classList.add('open');
+  ['closeSettings', 'cancelSettings'].forEach(id => el(id).onclick = () => sModal.classList.remove('open'));
+  el('historyBtn').onclick = () => { renderHistory(); hModal.classList.add('open'); };
+  el('closeHistory').onclick = () => hModal.classList.remove('open');
+  [sModal, hModal].forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); }));
+
+  el('saveSettingsBtn').onclick = async () => {
+    const api_key = el('apiKeyInput').value.trim();
+    const fallback_api_key = el('fallbackKeyInput').value.trim();
+    const base_url = el('baseUrlInput').value.trim();
+    const output_dir = el('outputDirInput').value.trim();
+    try {
+      const res = await fetch('/api/key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_key, fallback_api_key, base_url, output_dir }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan pengaturan');
+      el('apiKeyInput').value = '';
+      el('fallbackKeyInput').value = '';
+      updateKeyUi(data);
+      sModal.classList.remove('open');
+      setStatus(api_key || fallback_api_key ? 'API key & folder tersimpan di Keychain' : 'Pengaturan tersimpan', 'ok');
+    } catch (err) {
+      setStatus(err.message, 'err');
+    }
+  };
+
+  el('deleteFallbackBtn').onclick = async () => {
+    const res = await fetch('/api/key?slot=2', { method: 'DELETE' });
+    if (res.ok) {
+      updateKeyUi(await res.json());
+      setStatus('API key fallback dihapus');
+    }
+  };
+
+  el('deleteKeyBtn').onclick = async () => {
+    const res = await fetch('/api/key?slot=1', { method: 'DELETE' });
+    if (res.ok) {
+      const data = await res.json();
+      updateKeyUi(data);
+      setStatus('API key utama dihapus dari Keychain');
+    }
+  };
+
+  el('companionBtn').onclick = async () => {
+    await fetch('/api/open-companion', { method: 'POST' });
+    sModal.classList.remove('open');
+    setStatus('Membuka Google AI Studio di browser');
+  };
+
+  // Bootstrap
+  (async () => {
+    try {
+      const res = await fetch('/api/bootstrap');
+      const data = await res.json();
+      populateModels(data.models, false);
+      populateVoices(data.voices);
+      populateLanguages(data.languages);
+      populateTags(data.vocal_tags);
+      renderTurns();
+      updateKeyUi(data.key_status);
+      state.history = data.history || [];
+      renderHistory();
+      if (state.history.length) loadTrack(state.history[0], false);
+      setStatus(data.key_status.configured ? 'Siap generate speech' : 'Atur API Key di kanan atas terlebih dahulu');
+      if (data.key_status.configured && state.voices.length <= 20) {
+        refreshVoices(true);
+      }
+    } catch (err) {
+      setStatus('Gagal terhubung ke backend lokal', 'err');
+    }
+  })();
+</script>
+</body>
+</html>
