@@ -1694,10 +1694,24 @@ impl eframe::App for GeminiTtsApp {
     }
 }
 
+fn load_app_icon() -> egui::IconData {
+    let bytes = include_bytes!("../../../assets/AppIcon.png");
+    let img = image::load_from_memory(bytes)
+        .expect("Failed to decode embedded AppIcon.png")
+        .into_rgba8();
+    let (width, height) = img.dimensions();
+    egui::IconData {
+        rgba: img.into_raw(),
+        width,
+        height,
+    }
+}
+
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("gemini-tts-rs")
+            .with_icon(load_app_icon())
             .with_inner_size([1140.0, 740.0])
             .with_min_inner_size([880.0, 580.0]),
         ..Default::default()
